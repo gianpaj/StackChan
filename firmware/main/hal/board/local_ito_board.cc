@@ -2,7 +2,7 @@
 
 #if CONFIG_STACKCHAN_LOCAL_ITO
 #include "local_ito_board.h"
-#include "cores3_audio_codec.h"
+#include "local_ito_audio_codec.h"
 #include "hal_bridge.h"
 #include <board.h>
 #include <display.h>
@@ -19,7 +19,7 @@
 namespace local_ito_board {
 namespace {
 std::mutex audio_mutex;
-CoreS3AudioCodec* codec = nullptr;
+LocalItoAudioCodec* codec = nullptr;
 uint32_t playback_epoch = 0;
 CaptureStats microphone_stats;
 int64_t capture_started_us = 0;
@@ -46,7 +46,7 @@ bool prepare_avatar()
 bool initialize_audio(int sample_rate)
 {
     std::lock_guard<std::mutex> lock(audio_mutex);
-    codec = static_cast<CoreS3AudioCodec*>(Board::GetInstance().GetAudioCodec());
+    codec = static_cast<LocalItoAudioCodec*>(Board::GetInstance().GetAudioCodec());
     return codec && codec->LocalOpen(sample_rate);
 }
 

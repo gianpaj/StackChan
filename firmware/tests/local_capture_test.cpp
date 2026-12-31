@@ -151,7 +151,7 @@ const audio_codec_if_t* es7210_codec_new(es7210_codec_cfg_t* cfg) {
 }
 void audio_codec_delete_codec_if(const audio_codec_if_t*) { s.adc = false; }
 void audio_codec_delete_ctrl_if(const audio_codec_ctrl_if_t*) { s.ctrl = false; }
-class CoreS3AudioCodec {
+class LocalItoAudioCodec {
 public:
     bool output_enabled_ = true, local_audio_fault_ = false, local_capture_active_ = false;
     bool local_tx_paused_ = false, local_rx_running_ = false, local_muted_ = false, local_amp_paused_ = false;
@@ -177,7 +177,7 @@ public:
 int main() {
     int16_t pcm[321];
     {
-        CoreS3AudioCodec c;
+        LocalItoAudioCodec c;
         assert(c.LocalStartCapture());
         assert(s.gain_db == 30);
         assert(s.mic_power && s.rx_running && !s.tx_running && s.speaker_muted && !s.amp_enabled);
@@ -193,14 +193,14 @@ int main() {
     for (const char* failure : {"amp_disable", "tx_disable", "tx_gpio_detach", "rx_new", "rx_init", "rx_enable", "mic_on",
                                 "i2c_new", "adc_new", "adc_fs", "adc_gain", "adc_enable", "adc_unmute", "rx_read", "rx_short"}) {
         s = {}; s.failure = failure;
-        CoreS3AudioCodec c;
+        LocalItoAudioCodec c;
         assert(!c.LocalStartCapture());
         assert(s.failed && s.power_off_attempts > 0 && !s.mic_power && !s.rx_allocated && !s.adc && !s.ctrl);
         assert(s.speaker_muted && (s.tx_running || c.local_audio_fault_));
     }
     for (const char* failure : {"adc_disable", "rx_disable", "rx_delete", "mic_off", "tx_clock", "tx_gpio_restore", "tx_enable", "amp_fs", "amp_enable", "amp_volume", "amp_status_read", "amp_status_timeout"}) {
         s = {};
-        CoreS3AudioCodec c;
+        LocalItoAudioCodec c;
         assert(c.LocalStartCapture());
         s.failure = failure;
         s.delay_ticks = 0;

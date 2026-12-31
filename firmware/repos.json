@@ -21,8 +21,8 @@
         "url": "https://github.com/78/xiaozhi-esp32.git",
         "path": "xiaozhi-esp32",
         "patch": "patches/xiaozhi-esp32.patch",
-        "ref": "e77dedb1309153bb63fed285772962c920c97dd4",
-        "version": "v2.2.4"
+        "ref": "49b4380b3faa0ceadd28a3e78aaf0f311c46c57e",
+        "version": "v2.5.2"
     },
     {
         "url": "https://github.com/bblanchon/ArduinoJson.git",
@@ -33,7 +33,7 @@
     {
         "url": "https://github.com/espressif/esp-now.git",
         "path": "components/esp-now",
-        "ref": "c33383de97f3ed2fc52117f5ef04f71990432e5d"
+        "ref": "c3b5f9be245f1a80db9cb938600566aa6a8dd1e5"
     },
     {
         "url": "https://github.com/gianpaj/ito.git",

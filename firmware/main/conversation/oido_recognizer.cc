@@ -7,7 +7,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
 #include "tasr_nemo.h"
 #include "tinyasr.h"
 
@@ -137,19 +137,21 @@ esp_err_t verify_model(Run& run)
 {
     /* The upstream parser expects a trusted blob. Check the entire approved
      * model before parsing any dimensions or tensor offsets. */
-    mbedtls_sha256_context hash;
-    mbedtls_sha256_init(&hash);
-    int result = mbedtls_sha256_starts(&hash, 0);
+    psa_hash_operation_t hash = PSA_HASH_OPERATION_INIT;
+    psa_status_t result = psa_hash_setup(&hash, PSA_ALG_SHA_256);
     esp_err_t error = ESP_OK;
-    for (size_t offset = 0; result == 0 && offset < kModelBytes; offset += 65536) {
+    for (size_t offset = 0; result == PSA_SUCCESS && offset < kModelBytes; offset += 65536) {
         if (cancelled(run)) { error = kCancelled; break; }
         const size_t count = std::min(size_t(65536), kModelBytes - offset);
-        result = mbedtls_sha256_update(&hash, run.blob + offset, count);
+        result = psa_hash_update(&hash, run.blob + offset, count);
         progress(run);
     }
     uint8_t digest[32];
-    if (error == ESP_OK && result == 0) result = mbedtls_sha256_finish(&hash, digest);
-    mbedtls_sha256_free(&hash);
+    if (error == ESP_OK && result == PSA_SUCCESS) {
+        size_t digest_bytes = 0;
+        result = psa_hash_finish(&hash, digest, sizeof digest, &digest_bytes);
+    }
+    psa_hash_abort(&hash);
     if (error != ESP_OK) return error;
     if (result != 0) return ESP_FAIL;
     return std::memcmp(digest, kModelSha256, sizeof digest) == 0 ? ESP_OK : ESP_ERR_INVALID_CRC;

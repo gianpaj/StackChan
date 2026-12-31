@@ -6,10 +6,10 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parent
-source = (root / '../main/hal/board/cores3_audio_codec.cc').resolve().read_text()
+source = (root / '../main/hal/board/local_ito_audio_codec.cc').resolve().read_text()
 methods = []
 for name in ('LocalMute', 'LocalWrite', 'LocalSetVolume', 'LocalStartCapture', 'LocalReadCapture', 'LocalEndCapture', 'LocalOutputReady', 'LocalLogOutputState'):
-    start = source.index(f'bool CoreS3AudioCodec::{name}(')
+    start = source.index(f'bool LocalItoAudioCodec::{name}(')
     brace = source.index('{', start)
     depth = 1
     end = brace + 1

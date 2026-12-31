@@ -10,7 +10,9 @@ uncertain clocks, resources or power after an error.
 
 ## Decision
 
-The original `CoreS3AudioCodec` owns both audio directions. Manual capture uses
+`LocalItoAudioCodec` owns both audio directions in the local profiles. The normal
+build uses xiaozhi's `CoreS3AudioCodec`, so upstream codec changes apply there
+without touching the half-duplex local path. Manual capture uses
 ES7210 MIC1 at 16 kHz, PCM16 mono, with 30 dB gain. Native 16 kHz capture avoids
 a resampler. Continuous listening and a second I2S owner are excluded.
 

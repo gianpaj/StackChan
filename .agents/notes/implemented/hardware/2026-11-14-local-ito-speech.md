@@ -85,7 +85,7 @@ while it rebooted. A physical RST download-mode reset was requested.
 The hot arena is reserved by an IDF CORE priority-106 initialization hook.
 Heap, libc and PSRAM are initialized at that point. C++ constructors and the
 DMA pool have not split the largest block. The private startup API is tied to
-the pinned IDF 5.5.4. The local DMA reserve is 32 KB, matching the tested native
+the pinned IDF 6.1. The local DMA reserve is 32 KB, matching the tested native
 Ito configuration. Heap and non-ISR ring-buffer code use flash. ISR ring-buffer
 functions remain in IRAM. The active local ISR paths do not allocate with the
 cache disabled.

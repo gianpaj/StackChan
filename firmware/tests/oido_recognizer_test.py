@@ -44,14 +44,17 @@ void esp_partition_munmap(unsigned);
     'esp_timer.h': '#pragma once\n#include <cstdint>\nint64_t esp_timer_get_time();\n',
     'freertos/FreeRTOS.h': '#pragma once\n',
     'freertos/task.h': '#pragma once\nvoid vTaskDelay(unsigned);\n',
-    'mbedtls/sha256.h': '''#pragma once
+    'psa/crypto.h': '''#pragma once
 #include <cstddef>
-struct mbedtls_sha256_context {size_t bytes;};
-void mbedtls_sha256_init(mbedtls_sha256_context*);
-int mbedtls_sha256_starts(mbedtls_sha256_context*,int);
-int mbedtls_sha256_update(mbedtls_sha256_context*,const unsigned char*,size_t);
-int mbedtls_sha256_finish(mbedtls_sha256_context*,unsigned char*);
-void mbedtls_sha256_free(mbedtls_sha256_context*);
+#include <cstdint>
+using psa_status_t = int;
+struct psa_hash_operation_t {size_t bytes;};
+#define PSA_HASH_OPERATION_INIT {0}
+enum { PSA_SUCCESS=0, PSA_ALG_SHA_256=1 };
+psa_status_t psa_hash_setup(psa_hash_operation_t*,int);
+psa_status_t psa_hash_update(psa_hash_operation_t*,const uint8_t*,size_t);
+psa_status_t psa_hash_finish(psa_hash_operation_t*,uint8_t*,size_t,size_t*);
+psa_status_t psa_hash_abort(psa_hash_operation_t*);
 ''',
 }
 with tempfile.TemporaryDirectory(prefix='stackchan-oido-test-') as directory:

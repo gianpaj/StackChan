@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "app_setup.h"
+#include "workers/feature_toggle.h"
 #include <hal/hal.h>
 #include <mooncake.h>
 #include <mooncake_log.h>
@@ -181,6 +182,14 @@ void AppSetup::onOpen()
                 //   }}
             },
         },
+        {
+            "Apps",
+            {{"App visibility",
+              [&]() {
+                  _destroy_menu = true;
+                  _worker       = std::make_unique<FeatureToggleWorker>();
+              }}},
+        },
     };
 
     LvglLockGuard lock;
@@ -232,6 +241,6 @@ void AppSetup::onClose()
     view::destroy_status_bar();
 
     if (_need_warm_reset) {
-        GetHAL().requestWarmReboot(6);
+        GetHAL().requestWarmReboot(7);
     }
 }

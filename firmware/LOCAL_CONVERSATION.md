@@ -8,7 +8,7 @@ motors stay off. Physical power/reset buttons keep their existing behavior.
 
 ## Build
 
-Activate ESP-IDF 5.5.4, then run from `firmware/`:
+Activate ESP-IDF 6.1, then run from `firmware/`:
 
 ```sh
 python3 fetch_repos.py
