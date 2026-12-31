@@ -1,6 +1,6 @@
 #include "oido_recognizer.h"
 #include "esp_partition.h"
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
 #include "tinyasr.h"
 #include <algorithm>
 #include <cassert>
@@ -56,21 +56,21 @@ esp_err_t esp_partition_mmap(const esp_partition_t*, size_t offset, size_t bytes
     *pointer = blob.data(); *handle = 1; ++mappings; return ESP_OK;
 }
 void esp_partition_munmap(unsigned handle) { assert(handle == 1 && mappings == 1); --mappings; }
-void mbedtls_sha256_init(mbedtls_sha256_context* hash) { hash->bytes = 0; }
-int mbedtls_sha256_starts(mbedtls_sha256_context*, int) { return 0; }
-int mbedtls_sha256_update(mbedtls_sha256_context* hash, const unsigned char*, size_t bytes)
+psa_status_t psa_hash_setup(psa_hash_operation_t* hash, int) { hash->bytes = 0; return PSA_SUCCESS; }
+psa_status_t psa_hash_update(psa_hash_operation_t* hash, const uint8_t*, size_t bytes)
 { hash->bytes += bytes; return 0; }
-int mbedtls_sha256_finish(mbedtls_sha256_context* hash, unsigned char* output)
+psa_status_t psa_hash_finish(psa_hash_operation_t* hash, uint8_t* output, size_t, size_t* written)
 {
     assert(hash->bytes == blob.size());
     const unsigned char digest[] = {0x9e,0x8b,0x40,0x91,0x3f,0x53,0x2f,0xb4,
         0x4b,0x71,0x6a,0x1f,0x88,0x2f,0x38,0xb3,0xb2,0x1e,0x22,0x07,0x13,0xe4,
         0x17,0x89,0x9a,0xba,0x32,0xac,0xe8,0xc3,0x50,0x66};
     std::memcpy(output, digest, sizeof digest);
+    *written = sizeof digest;
     if (bad_digest) output[0] ^= 1;
     return 0;
 }
-void mbedtls_sha256_free(mbedtls_sha256_context*) {}
+psa_status_t psa_hash_abort(psa_hash_operation_t*) { return PSA_SUCCESS; }
 
 int main(int argc, char** argv)
 {

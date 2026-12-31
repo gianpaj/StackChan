@@ -2,7 +2,12 @@
 # CMakeLists in this exact order for cmake to work correctly
 cmake_minimum_required(VERSION 3.16)
 
-set(PROJECT_VER "1.6.0")
+# Keep compiler and linker arguments below Windows command-line limits.
+if(CMAKE_GENERATOR MATCHES "^Ninja")
+    set(CMAKE_NINJA_FORCE_RESPONSE_FILE TRUE CACHE INTERNAL "Use Ninja response files")
+endif()
+
+set(PROJECT_VER "1.6.2")
 
 # Add this line to disable the specific warning
 add_compile_options(-Wno-missing-field-initializers)
@@ -34,14 +39,14 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.defaults.local")
 endif()
 
 if(STACKCHAN_LOCAL_ITO)
-    set(PROJECT_VER "1.6.0-ito")
+    set(PROJECT_VER "1.6.2-ito")
     set(ITO_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ito")
     if(NOT EXISTS "${ITO_SOURCE}/esp32/runtime/CMakeLists.txt")
         message(FATAL_ERROR "Run python3 fetch_repos.py to fetch the pinned Ito source")
     endif()
     list(APPEND EXTRA_COMPONENT_DIRS "${ITO_SOURCE}/esp32/runtime" "${ITO_SOURCE}/esp32/frontend")
     if(STACKCHAN_CONVERSATION)
-        set(PROJECT_VER "1.6.0-conversation")
+        set(PROJECT_VER "1.6.2-conversation")
         if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/oido/esp32/components/tinyasr/CMakeLists.txt")
             message(FATAL_ERROR "Run python3 fetch_repos.py to fetch the pinned Oido source")
         endif()
@@ -58,3 +63,14 @@ elseif(STACKCHAN_LOCAL_ITO)
     idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.ito.lock")
 endif()
 project(stack-chan)
+
+if(STACKCHAN_LOCAL_ITO)
+    # IDF 6 provides esp_async_memcpy.h from esp_driver_dma, which Ito does not require.
+    idf_component_get_property(ITO_RUNTIME_LIB runtime COMPONENT_LIB)
+    target_link_libraries(${ITO_RUNTIME_LIB} PRIVATE idf::esp_driver_dma)
+endif()
+if(STACKCHAN_CONVERSATION)
+    # Oido's disabled debug macros expand to empty if bodies.
+    idf_component_get_property(TINYASR_LIB tinyasr COMPONENT_LIB)
+    target_compile_options(${TINYASR_LIB} PRIVATE -Wno-empty-body)
+endif()

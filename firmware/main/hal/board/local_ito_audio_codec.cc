@@ -1,27 +1,26 @@
-#include "cores3_audio_codec.h"
+#include "sdkconfig.h"
+
+#if CONFIG_STACKCHAN_LOCAL_ITO
+#include "local_ito_audio_codec.h"
 
 #include <esp_log.h>
 #include <driver/i2c_master.h>
 #include <driver/i2s_tdm.h>
 
-#define TAG "CoreS3AudioCodec"
+#define TAG "LocalItoAudioCodec"
 
-CoreS3AudioCodec::CoreS3AudioCodec(void* i2c_master_handle, int input_sample_rate, int output_sample_rate,
+LocalItoAudioCodec::LocalItoAudioCodec(void* i2c_master_handle, int input_sample_rate, int output_sample_rate,
     gpio_num_t mclk, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din,
-    uint8_t aw88298_addr, uint8_t es7210_addr, bool input_reference) {
-#if CONFIG_STACKCHAN_LOCAL_ITO
+    uint8_t aw88298_addr, uint8_t es7210_addr, bool input_reference, float input_gain) {
     duplex_ = false;
     local_i2c_bus_ = i2c_master_handle;
     local_adc_addr_ = es7210_addr;
     local_din_ = din;
-#else
-    duplex_ = true; // 是否双工
-#endif
     input_reference_ = input_reference; // 是否使用参考输入，实现回声消除
     input_channels_ = input_reference_ ? 2 : 1; // 输入通道数
     input_sample_rate_ = input_sample_rate;
     output_sample_rate_ = output_sample_rate;
-    input_gain_ = 60;
+    input_gain_ = input_gain;
 
     CreateDuplexChannels(mclk, bclk, ws, dout, din);
 
@@ -64,28 +63,10 @@ CoreS3AudioCodec::CoreS3AudioCodec(void* i2c_master_handle, int input_sample_rat
     output_dev_ = esp_codec_dev_new(&dev_cfg);
     assert(output_dev_ != NULL);
 
-#if !CONFIG_STACKCHAN_LOCAL_ITO
-    // Audio Input(Microphone)
-    i2c_cfg.addr = es7210_addr;
-    in_ctrl_if_ = audio_codec_new_i2c_ctrl(&i2c_cfg);
-    assert(in_ctrl_if_ != NULL);
-
-    es7210_codec_cfg_t es7210_cfg = {};
-    es7210_cfg.ctrl_if = in_ctrl_if_;
-    es7210_cfg.mic_selected = ES7210_SEL_MIC1 | ES7210_SEL_MIC2 | ES7210_SEL_MIC3;
-    in_codec_if_ = es7210_codec_new(&es7210_cfg);
-    assert(in_codec_if_ != NULL);
-
-    dev_cfg.dev_type = ESP_CODEC_DEV_TYPE_IN;
-    dev_cfg.codec_if = in_codec_if_;
-    input_dev_ = esp_codec_dev_new(&dev_cfg);
-    assert(input_dev_ != NULL);
-
-#endif
-    ESP_LOGI(TAG, "CoreS3AudioCodec initialized");
+    ESP_LOGI(TAG, "LocalItoAudioCodec initialized");
 }
 
-CoreS3AudioCodec::~CoreS3AudioCodec() {
+LocalItoAudioCodec::~LocalItoAudioCodec() {
     ESP_ERROR_CHECK(esp_codec_dev_close(output_dev_));
     esp_codec_dev_delete(output_dev_);
     if (input_dev_) {
@@ -101,7 +82,7 @@ CoreS3AudioCodec::~CoreS3AudioCodec() {
     audio_codec_delete_data_if(data_if_);
 }
 
-void CoreS3AudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din) {
+void LocalItoAudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din) {
     assert(input_sample_rate_ == output_sample_rate_);
 
     ESP_LOGI(TAG, "Audio IOs: mclk: %d, bclk: %d, ws: %d, dout: %d, din: %d", mclk, bclk, ws, dout, din);
@@ -115,11 +96,7 @@ void CoreS3AudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gp
         .auto_clear_before_cb = false,
         .intr_priority = 0,
     };
-#if CONFIG_STACKCHAN_LOCAL_ITO
     ESP_ERROR_CHECK(i2s_new_channel(&chan_cfg, &tx_handle_, nullptr));
-#else
-    ESP_ERROR_CHECK(i2s_new_channel(&chan_cfg, &tx_handle_, &rx_handle_));
-#endif
 
     i2s_std_config_t std_cfg = {
         .clk_cfg = {
@@ -154,140 +131,37 @@ void CoreS3AudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gp
         }
     };
 
-#if !CONFIG_STACKCHAN_LOCAL_ITO
-    i2s_tdm_config_t tdm_cfg = {
-        .clk_cfg = {
-            .sample_rate_hz = (uint32_t)input_sample_rate_,
-            .clk_src = I2S_CLK_SRC_DEFAULT,
-            .ext_clk_freq_hz = 0,
-            .mclk_multiple = I2S_MCLK_MULTIPLE_256,
-            .bclk_div = 8,
-        },
-        .slot_cfg = {
-            .data_bit_width = I2S_DATA_BIT_WIDTH_16BIT,
-            .slot_bit_width = I2S_SLOT_BIT_WIDTH_AUTO,
-            .slot_mode = I2S_SLOT_MODE_STEREO,
-            .slot_mask = i2s_tdm_slot_mask_t(I2S_TDM_SLOT0 | I2S_TDM_SLOT1 | I2S_TDM_SLOT2 | I2S_TDM_SLOT3),
-            .ws_width = I2S_TDM_AUTO_WS_WIDTH,
-            .ws_pol = false,
-            .bit_shift = true,
-            .left_align = false,
-            .big_endian = false,
-            .bit_order_lsb = false,
-            .skip_mask = false,
-            .total_slot = I2S_TDM_AUTO_SLOT_NUM
-        },
-        .gpio_cfg = {
-            .mclk = mclk,
-            .bclk = bclk,
-            .ws = ws,
-            .dout = I2S_GPIO_UNUSED,
-            .din = din,
-            .invert_flags = {
-                .mclk_inv = false,
-                .bclk_inv = false,
-                .ws_inv = false
-            }
-        }
-    };
-
-#endif
-#if CONFIG_STACKCHAN_LOCAL_ITO
     local_tx_gpio_ = std_cfg.gpio_cfg;
-#endif
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(tx_handle_, &std_cfg));
-#if !CONFIG_STACKCHAN_LOCAL_ITO
-    ESP_ERROR_CHECK(i2s_channel_init_tdm_mode(rx_handle_, &tdm_cfg));
-#endif
     ESP_ERROR_CHECK(i2s_channel_enable(tx_handle_));
-#if !CONFIG_STACKCHAN_LOCAL_ITO
-    ESP_ERROR_CHECK(i2s_channel_enable(rx_handle_));
-#endif
     ESP_LOGI(TAG, "Duplex channels created");
 }
 
-void CoreS3AudioCodec::SetOutputVolume(int volume) {
+void LocalItoAudioCodec::SetOutputVolume(int volume) {
     ESP_ERROR_CHECK(esp_codec_dev_set_out_vol(output_dev_, volume));
     AudioCodec::SetOutputVolume(volume);
 }
 
-void CoreS3AudioCodec::EnableInput(bool enable) {
-#if CONFIG_STACKCHAN_LOCAL_ITO
-    return;
-#endif
-    if (enable == input_enabled_) {
-        return;
-    }
-    if (enable) {
-        esp_codec_dev_sample_info_t fs = {
-            .bits_per_sample = 16,
-            .channel = 2,
-            .channel_mask = ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0),
-            .sample_rate = (uint32_t)output_sample_rate_,
-            .mclk_multiple = 0,
-        };
-        if (input_reference_) {
-            fs.channel_mask |= ESP_CODEC_DEV_MAKE_CHANNEL_MASK(1);
-        }
-        ESP_ERROR_CHECK(esp_codec_dev_open(input_dev_, &fs));
-        ESP_ERROR_CHECK(esp_codec_dev_set_in_channel_gain(input_dev_, ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0), input_gain_));
-    } else {
-        ESP_ERROR_CHECK(esp_codec_dev_close(input_dev_));
-    }
-    AudioCodec::EnableInput(enable);
+void LocalItoAudioCodec::EnableInput(bool enable) {
 }
 
-void CoreS3AudioCodec::EnableOutput(bool enable) {
-#if CONFIG_STACKCHAN_LOCAL_ITO
-    return;
-#endif
-    if (enable == output_enabled_) {
-        return;
-    }
-    if (enable) {
-        // Play 16bit 1 channel
-        esp_codec_dev_sample_info_t fs = {
-            .bits_per_sample = 16,
-            .channel = 1,
-            .channel_mask = 0,
-            .sample_rate = (uint32_t)output_sample_rate_,
-            .mclk_multiple = 0,
-        };
-        ESP_ERROR_CHECK(esp_codec_dev_open(output_dev_, &fs));
-        ESP_ERROR_CHECK(esp_codec_dev_set_out_vol(output_dev_, output_volume_));
-    } else {
-        ESP_ERROR_CHECK(esp_codec_dev_close(output_dev_));
-    }
-    AudioCodec::EnableOutput(enable);
+void LocalItoAudioCodec::EnableOutput(bool enable) {
 }
 
-int CoreS3AudioCodec::Read(int16_t* dest, int samples) {
-#if CONFIG_STACKCHAN_LOCAL_ITO
+int LocalItoAudioCodec::Read(int16_t* dest, int samples) {
     return 0;
-#endif
-    if (input_enabled_) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_read(input_dev_, (void*)dest, samples * sizeof(int16_t)));
-    }
-    return samples;
 }
 
-int CoreS3AudioCodec::Write(const int16_t* data, int samples) {
-#if CONFIG_STACKCHAN_LOCAL_ITO
+int LocalItoAudioCodec::Write(const int16_t* data, int samples) {
     return 0;
-#endif
-    if (output_enabled_) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_write(output_dev_, (void*)data, samples * sizeof(int16_t)));
-    }
-    return samples;
 }
 
-#if CONFIG_STACKCHAN_LOCAL_ITO
 #include <esp_timer.h>
 #include <freertos/task.h>
 #include <algorithm>
 #include "hal_bridge.h"
 
-bool CoreS3AudioCodec::LocalOpen(int sample_rate)
+bool LocalItoAudioCodec::LocalOpen(int sample_rate)
 {
     if (sample_rate != output_sample_rate_ || local_audio_fault_ || local_capture_active_) {
         return false;
@@ -310,7 +184,7 @@ bool CoreS3AudioCodec::LocalOpen(int sample_rate)
     return LocalFlush() && LocalLogOutputState("open");
 }
 
-bool CoreS3AudioCodec::LocalWrite(const int16_t* data, size_t samples)
+bool LocalItoAudioCodec::LocalWrite(const int16_t* data, size_t samples)
 {
     if (!output_enabled_ || local_audio_fault_ || local_capture_active_ ||
         !data || samples == 0 || samples > AUDIO_CODEC_DMA_FRAME_NUM) {
@@ -335,7 +209,7 @@ bool CoreS3AudioCodec::LocalWrite(const int16_t* data, size_t samples)
     return true;
 }
 
-bool CoreS3AudioCodec::LocalMute(bool muted)
+bool LocalItoAudioCodec::LocalMute(bool muted)
 {
     if (!output_enabled_ || (!muted && (local_audio_fault_ || local_capture_active_)) || !out_codec_if_->mute ||
         out_codec_if_->mute(out_codec_if_, muted || output_volume_ == 0) != ESP_CODEC_DEV_OK) {
@@ -351,7 +225,7 @@ bool CoreS3AudioCodec::LocalMute(bool muted)
     return true;
 }
 
-bool CoreS3AudioCodec::LocalFlush()
+bool LocalItoAudioCodec::LocalFlush()
 {
     if (!output_enabled_ || local_audio_fault_ || local_capture_active_) {
         return false;
@@ -384,12 +258,12 @@ bool CoreS3AudioCodec::LocalFlush()
     return LocalMute(restore_mute);
 }
 
-bool CoreS3AudioCodec::LocalPlaying() const
+bool LocalItoAudioCodec::LocalPlaying() const
 {
     return output_enabled_ && !local_capture_active_ && esp_timer_get_time() < local_pending_until_us_;
 }
 
-bool CoreS3AudioCodec::LocalSetVolume(int volume)
+bool LocalItoAudioCodec::LocalSetVolume(int volume)
 {
     if (volume < 0 || volume > 100 || !out_codec_if_->set_vol || !out_codec_if_->mute) {
         return false;
@@ -406,7 +280,7 @@ bool CoreS3AudioCodec::LocalSetVolume(int volume)
     return LocalMute(local_muted_);
 }
 
-bool CoreS3AudioCodec::LocalStartCapture()
+bool LocalItoAudioCodec::LocalStartCapture()
 {
     if (!output_enabled_ || local_audio_fault_ || local_capture_active_) {
         return false;
@@ -499,7 +373,7 @@ bool CoreS3AudioCodec::LocalStartCapture()
     return true;
 }
 
-bool CoreS3AudioCodec::LocalReadCapture(int16_t* data, size_t samples)
+bool LocalItoAudioCodec::LocalReadCapture(int16_t* data, size_t samples)
 {
     if (!local_capture_active_ || !local_rx_running_ || local_audio_fault_ ||
         !data || samples == 0 || samples > 320) {
@@ -516,7 +390,7 @@ bool CoreS3AudioCodec::LocalReadCapture(int16_t* data, size_t samples)
     return true;
 }
 
-bool CoreS3AudioCodec::LocalEndCapture()
+bool LocalItoAudioCodec::LocalEndCapture()
 {
     bool ok = true;
     if (in_codec_if_) {
@@ -582,7 +456,7 @@ bool CoreS3AudioCodec::LocalEndCapture()
     return ok && !local_audio_fault_;
 }
 
-bool CoreS3AudioCodec::LocalLogOutputState(const char* stage)
+bool LocalItoAudioCodec::LocalLogOutputState(const char* stage)
 {
     const int registers[] = {0x01, 0x04, 0x05, 0x06, 0x0c};
     int values[5] = {};
@@ -598,7 +472,7 @@ bool CoreS3AudioCodec::LocalLogOutputState(const char* stage)
     return true;
 }
 
-bool CoreS3AudioCodec::LocalOutputReady()
+bool LocalItoAudioCodec::LocalOutputReady()
 {
     // SYSST requires PLL lock, stable clocks and amplifier switching before unmute.
     for (int attempt = 0; attempt < 20; ++attempt) {

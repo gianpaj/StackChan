@@ -11,12 +11,16 @@ original behavior.
 
 ## Build
 
-From `firmware/`, with ESP-IDF 5.5.4 active:
+From `firmware/`, with ESP-IDF 6.1 active:
 
 ```sh
 python3 fetch_repos.py
 ./build_local_ito.sh
 ```
+
+The device measurements linked below come from firmware 1.6.0 on ESP-IDF 5.5.4.
+Firmware 1.6.2 on ESP-IDF 6.1 compiles and passes host tests; it needs a fresh
+device check.
 
 `repos.json` pins the Ito source. `dependencies.ito.lock` pins the local profile's
 registry components; `dependencies.lock` belongs to the normal build.
